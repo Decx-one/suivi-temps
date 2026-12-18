@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suivi du temps par tuiles</title>
+<meta name="claude:search" content="Chronomètre à tuiles : une tuile par tâche, un clic pour démarrer, un clic pour arrêter. Affiche le temps passé par tâche aujourd'hui, cette semaine ou ce mois, garde un journal des sessions et exporte un CSV pour Excel. Ressemble à un time tracker simple type Toggl ou aTimeLogger.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMxZDRlZDgiLz48cmVjdCB4PSIyNyIgeT0iNyIgd2lkdGg9IjEwIiBoZWlnaHQ9IjUiIHJ4PSIyIiBmaWxsPSIjZmZmIi8+PGNpcmNsZSBjeD0iMzIiIGN5PSIzNiIgcj0iMTkiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2ZmZiIgc3Ryb2tlLXdpZHRoPSI1Ii8+PHBhdGggZD0iTTMyIDM2VjI0TTMyIDM2bDggNSIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjUiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIvPjwvc3ZnPg==">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Plan : une grille de grosses tuiles en haut (l'action), résumé et journal dessous (la lecture). Accent bleu = tâche en cours. */
+:root{--bg:#f3f5f8;--card:#fff;--ink:#16202e;--mute:#5d6b7e;--line:#dbe1ea;--accent:#1d4ed8;--accent-ink:#fff;--warn:#b45309;--warn-bg:#fef3c7;--c0:#1d4ed8;--c1:#0f766e;--c2:#b45309;--c3:#9333ea;--c4:#be123c;--c5:#475569;--font:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1520;--card:#18212f;--ink:#e6ebf3;--mute:#98a6ba;--line:#2a3547;--accent:#6d97ff;--accent-ink:#0b1220;--warn:#fbbf24;--warn-bg:#3a2d0c;--c0:#6d97ff;--c1:#2dd4bf;--c2:#fbbf24;--c3:#c084fc;--c4:#fb7185;--c5:#94a3b8}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1520;--card:#18212f;--ink:#e6ebf3;--mute:#98a6ba;--line:#2a3547;--accent:#6d97ff;--accent-ink:#0b1220;--warn:#fbbf24;--warn-bg:#3a2d0c;--c0:#6d97ff;--c1:#2dd4bf;--c2:#fbbf24;--c3:#c084fc;--c4:#fb7185;--c5:#94a3b8}
+*{box-sizing:border-box}html,body{margin:0}body{background:var(--bg);color:var(--ink);font:400 16px/1.45 var(--font)}
+h1,h2{text-wrap:balance;margin:0}button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:960px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:24px}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px}
+h1{font-size:1.5rem;font-weight:600}
+#status{font-size:.85rem;color:var(--mute)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+h2{font-size:1.05rem;font-weight:600}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 14px;cursor:pointer;min-height:40px}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+</style>
+<div class="wrap">
+  <header>
+    <div style="display:flex;align-items:center;gap:12px"><svg width="36" height="36" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#1d4ed8"/><rect x="27" y="7" width="10" height="5" rx="2" fill="#fff"/><circle cx="32" cy="36" r="19" fill="none" stroke="#fff" stroke-width="5"/><path d="M32 36V24M32 36l8 5" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg><h1>Suivi du temps</h1></div>
+    <span id="status">Connexion…</span>
+  </header>
+
+  <section aria-labelledby="t-h">
+    <style>
+    .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-top:12px}
+    .tile{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:12px;min-height:116px;text-align:left;padding:14px 14px 14px 18px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer;overflow:hidden}
+    .tile::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;background:var(--tc,var(--accent))}
+    .tile:hover{border-color:var(--tc,var(--accent))}
+    .tile .nm{font-weight:600;font-size:1.05rem;overflow-wrap:anywhere}
+    .tile .sub{font-family:var(--mono);font-size:.9rem;color:var(--mute);font-variant-numeric:tabular-nums}
+    .tile .act{font-size:.8rem;color:var(--mute)}
+    .tile.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+    .tile.on::before{background:var(--accent-ink);opacity:.5}
+    .tile.on .sub,.tile.on .act{color:var(--accent-ink)}
+    .tile.on .sub{font-size:1.4rem;font-weight:600}
+    .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:currentColor;margin-right:6px;animation:pulse 1.4s ease-in-out infinite}
+    @keyframes pulse{50%{opacity:.25}}
+    .tb{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.tb button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:6px;min-width:34px;height:34px;padding:0 8px;cursor:pointer}.sw{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.sw button{width:32px;height:32px;border-radius:50%;border:3px solid var(--card);cursor:pointer;background:var(--sc);box-shadow:0 0 0 1px var(--line)}.sw button[aria-checked="true"]{box-shadow:0 0 0 3px var(--ink)}.ed{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:12px}.ed[hidden]{display:none}.ed input{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 12px;min-height:40px}
+    .add{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+    .add input{flex:1 1 200px;min-width:0;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 12px;min-height:40px}
+    .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+    .hint{color:var(--mute);font-size:.9rem;margin:8px 0 0}
+    </style>
+    <div class="bar">
+      <h2 id="t-h">Tuiles</h2>
+      <button class="btn" id="edit" type="button" aria-pressed="false">Modifier les tuiles</button>
+    </div>
+    <div class="tiles" id="tiles" aria-live="polite"><p class="hint">Chargement…</p></div>
+    <div class="ed" id="editor" hidden>
+      <label for="ed-name">Nom de la tuile</label>
+      <input id="ed-name" type="text" maxlength="40" autocomplete="off">
+      <div class="sw" id="ed-sw" role="radiogroup" aria-label="Couleur de la tuile"></div>
+      <div class="add" style="margin:0"><button class="btn primary" id="ed-save" type="button">Enregistrer</button><button class="btn" id="ed-cancel" type="button">Annuler</button></div>
+    </div>
+    <form class="add" id="add-form">
+      <input id="tile-name" type="text" maxlength="40" placeholder="Nom de ta tuile" aria-label="Nom de la nouvelle tuile" autocomplete="off">
+      <button class="btn primary" type="submit">Ajouter la tuile</button>
+    </form>
+    <div class="sw" id="sw-new" role="radiogroup" aria-label="Couleur de la nouvelle tuile" style="margin-top:10px"></div>
+    <p class="hint">Un clic sur une tuile démarre le chrono. Un second clic l'arrête. Démarrer une autre tuile arrête la première.</p>
+  </section>
+
+  <section aria-labelledby="r-h">
+    <style>
+    .sum{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:12px;display:flex;flex-direction:column;gap:16px}
+    .big{font-family:var(--mono);font-size:2rem;font-weight:600;font-variant-numeric:tabular-nums}
+    .biglab{color:var(--mute);font-size:.9rem}
+    .row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,2fr) auto;gap:12px;align-items:center}
+    .rowbar{height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+    .rowbar i{display:block;height:100%;background:var(--accent)}
+    .row .nm{overflow-wrap:anywhere}
+    .row .tm{font-family:var(--mono);font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+    .row .ct{color:var(--mute);font-size:.8rem}
+    select{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 10px;min-height:40px}
+    #warn{display:none;background:var(--warn-bg);color:var(--warn);border-radius:8px;padding:8px 12px;font-size:.9rem}
+    @media (max-width:520px){.row{grid-template-columns:1fr auto}.row .rowbar{grid-column:1/-1;order:3}}
+    </style>
+    <div class="bar">
+      <h2 id="r-h">Résumé</h2>
+      <label>Période <select id="period"><option value="day">Aujourd'hui</option><option value="week">Cette semaine</option><option value="month">Ce mois</option></select></label>
+    </div>
+    <div class="sum">
+      <div id="warn" role="status"></div>
+      <div><div class="big" id="total">0 min</div><div class="biglab" id="totlab">Temps total</div></div>
+      <div id="rows" style="display:flex;flex-direction:column;gap:12px"></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="j-h">
+    <style>
+    .log{list-style:none;margin:12px 0 0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:12px}
+    .log li{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
+    .log li:first-child{border-top:0}
+    .log .n{flex:1 1 160px;font-weight:500;overflow-wrap:anywhere}
+    .log .w{color:var(--mute);font-size:.9rem;font-variant-numeric:tabular-nums}
+    .log .d{font-family:var(--mono);font-variant-numeric:tabular-nums;min-width:64px;text-align:right}
+    .log .x{border:1px solid var(--line);background:transparent;border-radius:6px;width:32px;height:32px;cursor:pointer}
+    </style>
+    <h2 id="j-h">Journal</h2>
+    <ul class="log" id="log"></ul>
+  </section>
+
+  <section aria-labelledby="e-h">
+    <style>
+    textarea{width:100%;min-height:150px;margin-top:8px;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:10px;font:500 .85rem/1.4 var(--mono);color:var(--ink)}
+    </style>
+    <h2 id="e-h">Export pour Excel</h2>
+    <p class="hint">Copie la période choisie, puis colle dans Excel (cellule A1). Séparateur : point-virgule.</p>
+    <div class="add"><button class="btn primary" id="copy" type="button">Copier le tableau</button><span id="copied" class="hint" role="status"></span></div>
+    <textarea id="csv" readonly aria-label="Données CSV" hidden></textarea>
+  </section>
+</div>
+
+<script>
+(function(){
+var $=function(i){return document.getElementById(i)};
+var tiles={},entries={},period='day',ready=false,editing=false,cloud=null,tcol=null,ecol=null,newCi=null,editId=null,edCi=0;
+var COLORS=['var(--c0)','var(--c1)','var(--c2)','var(--c3)','var(--c4)','var(--c5)'];
+
+function el(tag,attrs,kids){var e=document.createElement(tag);for(var k in (attrs||{})){if(k==='text')e.textContent=attrs[k];else if(k==='class')e.className=attrs[k];else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),attrs[k]);else e.setAttribute(k,attrs[k])}(kids||[]).forEach(function(c){if(c)e.appendChild(c)});return e}
+function pad(n){return n<10?'0'+n:''+n}
+function hm(ms){var m=Math.round(ms/60000),h=Math.floor(m/60);return h?h+' h '+pad(m%60):m+' min'}
+function hms(ms){var s=Math.floor(ms/1000);return pad(Math.floor(s/3600))+':'+pad(Math.floor(s%3600/60))+':'+pad(s%60)}
+function clock(t){var d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())}
+function dayStr(t){var d=new Date(t);return pad(d.getDate())+'/'+pad(d.getMonth()+1)+'/'+d.getFullYear()}
+function from(){var d=new Date();d.setHours(0,0,0,0);if(period==='week'){d.setDate(d.getDate()-((d.getDay()+6)%7))}else if(period==='month'){d.setDate(1)}return d.getTime()}
+function dur(e){return (e.end||Date.now())-e.start}
+function running(){var best=null;Object.keys(entries).forEach(function(id){var e=entries[id];if(e.end==null&&(!best||e.start>best.e.start))best={id:id,e:e}});return best}
+function inPeriod(){var f=from();return Object.keys(entries).map(function(id){return {id:id,e:entries[id]}}).filter(function(x){return x.e.start>=f}).sort(function(a,b){return b.e.start-a.e.start})}
+function todayMs(name){var d=new Date();d.setHours(0,0,0,0);var f=d.getTime(),s=0;Object.keys(entries).forEach(function(id){var e=entries[id];if(e.name===name&&e.start>=f)s+=dur(e)});return s}
+function status(t){$('status').textContent=t}
+
+function put(kind,id,obj){
+  if(kind==='t')tiles[id]=obj;else entries[id]=obj;
+  if(cloud){(kind==='t'?tcol:ecol).doc(id).set(obj).catch(function(){status('Enregistrement impossible. Réessayez.')})}else saveLocal();
+  render();
+}
+function del(kind,id){
+  if(kind==='t')delete tiles[id];else delete entries[id];
+  if(cloud){(kind==='t'?tcol:ecol).doc(id).delete().catch(function(){status('Suppression impossible. Réessayez.')})}else saveLocal();
+  render();
+}
+function saveLocal(){try{localStorage.setItem('tt.tiles',JSON.stringify(tiles));localStorage.setItem('tt.entries',JSON.stringify(entries))}catch(e){}}
+function loadLocal(){try{tiles=JSON.parse(localStorage.getItem('tt.tiles')||'{}');entries=JSON.parse(localStorage.getItem('tt.entries')||'{}')}catch(e){tiles={};entries={}}}
+function uid(p){return p+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
+
+function toggle(tid){
+  var r=running(),now=Date.now();
+  if(r&&r.e.tile===tid){put('e',r.id,Object.assign({},r.e,{end:now}));return}
+  if(r)put('e',r.id,Object.assign({},r.e,{end:now}));
+  put('e',uid('e'),{tile:tid,name:tiles[tid].name,start:now,end:null});
+}
+function addTile(name){
+  name=(name||'').trim();if(!name)return;
+  var exists=Object.keys(tiles).some(function(k){return tiles[k].name.toLowerCase()===name.toLowerCase()});
+  if(exists){status('Cette tuile existe déjà.');return}
+  var ci=newCi==null?Object.keys(tiles).length%COLORS.length:newCi;put('t',uid('t'),{name:name,ci:ci,created:Date.now(),order:Date.now()});newCi=null;renderSw();
+}
+
+function renderTiles(){
+  var box=$('tiles');box.textContent='';
+  if(!ready){box.appendChild(el('p',{class:'hint',text:'Chargement…'}));return}
+  var ids=sortedIds();
+  var r=running();
+  if(!ids.length)box.appendChild(el('p',{class:'hint',text:'Aucune tuile pour l\'instant. Crée la première ci-dessous avec le nom et la couleur de ton choix.'}));
+  ids.forEach(function(id){
+    var t=tiles[id],on=r&&r.e.tile===id;
+    var b=el('button',{class:'tile'+(on?' on':''),type:'button','aria-pressed':on?'true':'false',onclick:function(){if(!editing)toggle(id)}},[
+      el('span',{class:'nm',text:t.name}),
+      on?el('span',{class:'sub','data-run':id,text:hms(Date.now()-r.e.start)}):el('span',{class:'sub',text:todayMs(t.name)?hm(todayMs(t.name)):'0 min'}),
+      on?el('span',{class:'act'},[el('span',{class:'dot'}),document.createTextNode('En cours. Cliquer pour arrêter.')]):el('span',{class:'act',text:'Aujourd\'hui. Cliquer pour démarrer.'})
+    ]);
+    b.style.setProperty('--tc',COLORS[t.ci%COLORS.length]);
+    var w=el('div',{style:'position:relative;display:flex;flex-direction:column'},[b]);
+    if(editing)w.appendChild(el('div',{class:'tb'},[
+      el('button',{type:'button','aria-label':'Déplacer à gauche',text:'←',onclick:function(){move(id,-1)}}),
+      el('button',{type:'button','aria-label':'Déplacer à droite',text:'→',onclick:function(){move(id,1)}}),
+      el('button',{type:'button','aria-label':'Modifier la tuile '+t.name,text:'Modifier',onclick:function(){editId=id;renderEditor()}}),
+      el('button',{type:'button','aria-label':'Supprimer la tuile '+t.name,text:'×',onclick:function(){if(editId===id)editId=null;del('t',id)}})]));
+    b.style.flex='1';
+    box.appendChild(w);
+  });
+  renderSw();renderEditor();
+}
+function sortedIds(){return Object.keys(tiles).sort(function(a,b){return (tiles[a].order||tiles[a].created)-(tiles[b].order||tiles[b].created)})}
+function swatches(box,sel,pick){box.textContent='';COLORS.forEach(function(c,i){var b=el('button',{type:'button',role:'radio','aria-checked':i===sel?'true':'false','aria-label':'Couleur '+(i+1),onclick:function(){pick(i)}});b.style.setProperty('--sc',c);box.appendChild(b)})}
+function renderSw(){swatches($('sw-new'),newCi==null?Object.keys(tiles).length%COLORS.length:newCi,function(i){newCi=i;renderSw()})}
+function renderEditor(){
+  var box=$('editor');
+  if(!editing||!editId||!tiles[editId]){box.hidden=true;box.dataset.for='';return}
+  var t=tiles[editId];box.hidden=false;
+  if(box.dataset.for!==editId){box.dataset.for=editId;edCi=t.ci%COLORS.length;$('ed-name').value=t.name}
+  swatches($('ed-sw'),edCi,function(i){edCi=i;renderEditor()});
+}
+function move(id,dir){var ids=sortedIds(),i=ids.indexOf(id),j=i+dir;if(j<0||j>=ids.length)return;var x=ids[i];ids[i]=ids[j];ids[j]=x;ids.forEach(function(k,n){if(tiles[k].order!==n+1)put('t',k,Object.assign({},tiles[k],{order:n+1}))})}
+
+function renderSummary(){
+  var list=inPeriod(),tot=0,by={};
+  list.forEach(function(x){var d=dur(x.e);tot+=d;var k=x.e.name;by[k]=by[k]||{ms:0,n:0};by[k].ms+=d;by[k].n++});
+  $('total').textContent=hm(tot);
+  $('totlab').textContent='Temps total, '+({day:'aujourd\'hui',week:'cette semaine',month:'ce mois'})[period];
+  var names=Object.keys(by).sort(function(a,b){return by[b].ms-by[a].ms}),max=names.length?by[names[0]].ms:1;
+  var rows=$('rows');rows.textContent='';
+  if(!names.length)rows.appendChild(el('p',{class:'hint',text:'Rien à afficher pour cette période.'}));
+  names.forEach(function(n){
+    var bar=el('div',{class:'rowbar'},[el('i')]);bar.firstChild.style.width=Math.max(2,Math.round(by[n].ms/max*100))+'%';
+    rows.appendChild(el('div',{class:'row'},[
+      el('div',{},[el('div',{class:'nm',text:n}),el('div',{class:'ct',text:by[n].n+(by[n].n>1?' sessions':' session')})]),
+      bar,el('div',{class:'tm',text:hm(by[n].ms)})]));
+  });
+  var r=running(),w=$('warn');
+  if(r&&Date.now()-r.e.start>4*3600000){w.style.display='block';w.textContent='« '+r.e.name+' » tourne depuis plus de 4 h. Arrêtez-la si vous avez oublié.'}else w.style.display='none';
+}
+
+function renderLog(){
+  var ul=$('log');ul.textContent='';
+  var list=inPeriod().slice(0,100);
+  if(!list.length)ul.appendChild(el('li',{},[el('span',{class:'w',text:'Aucune session pour cette période.'})]));
+  list.forEach(function(x){
+    var e=x.e;
+    ul.appendChild(el('li',{},[
+      el('span',{class:'n',text:e.name}),
+      el('span',{class:'w',text:dayStr(e.start)+', '+clock(e.start)+' → '+(e.end?clock(e.end):'en cours')}),
+      el('span',{class:'d',text:e.end?hm(dur(e)):'…'}),
+      el('button',{class:'x',type:'button','aria-label':'Supprimer cette session',text:'×',onclick:function(){del('e',x.id)}})]));
+  });
+}
+
+function csv(){
+  var lines=['Tâche;Date;Début;Fin;Minutes;Durée'];
+  inPeriod().slice().reverse().forEach(function(x){var e=x.e;if(e.end==null)return;var m=Math.round((e.end-e.start)/60000),h=Math.floor(m/60);
+    lines.push([e.name.replace(/[;\n\r]/g,' '),dayStr(e.start),clock(e.start),clock(e.end),m,h+':'+pad(m%60)].join(';'))});
+  return lines.join('\n');
+}
+
+function render(){renderTiles();renderSummary();renderLog()}
+
+$('add-form').addEventListener('submit',function(ev){ev.preventDefault();addTile($('tile-name').value);$('tile-name').value=''});
+$('edit').addEventListener('click',function(){editing=!editing;this.setAttribute('aria-pressed',editing);this.textContent=editing?'Terminer':'Modifier les tuiles';if(!editing)editId=null;renderTiles()});
+$('ed-save').addEventListener('click',function(){
+  var t=tiles[editId];if(!t)return;var name=$('ed-name').value.trim();if(!name)return;
+  var dup=Object.keys(tiles).some(function(k){return k!==editId&&tiles[k].name.toLowerCase()===name.toLowerCase()});
+  if(dup){status('Ce nom existe déjà.');return}
+  var id=editId,old=t.name;editId=null;
+  put('t',id,Object.assign({},t,{name:name,ci:edCi}));
+  if(old!==name)Object.keys(entries).forEach(function(k){if(entries[k].tile===id)put('e',k,Object.assign({},entries[k],{name:name}))});
+});
+$('ed-cancel').addEventListener('click',function(){editId=null;renderEditor()});
+$('period').addEventListener('change',function(){period=this.value;renderSummary();renderLog()});
+$('copy').addEventListener('click',function(){
+  var t=csv(),ta=$('csv');ta.value=t;
+  var done=function(){$('copied').textContent='Copié. Collez dans Excel.'};
+  var fail=function(){ta.hidden=false;ta.focus();ta.select();$('copied').textContent='Copie bloquée : sélectionnez le texte ci-dessous et copiez-le.'};
+  try{navigator.clipboard.writeText(t).then(done,fail)}catch(e){fail()}
+});
+setInterval(function(){
+  var r=running();if(!r)return;
+  var n=document.querySelector('[data-run="'+r.e.tile+'"]');if(n)n.textContent=hms(Date.now()-r.e.start);
+  renderSummary();
+},1000);
+
+function useLocal(msg){cloud=null;loadLocal();ready=true;status(msg);render()}
+function snap(col,target,isTiles){
+  col.onSnapshot(function(s){var o={};s.docs.forEach(function(d){o[d.id]=d.data()});if(isTiles){tiles=o;ready=true}else entries=o;render()});
+}
+(async function init(){
+  var db=null,user=null,timer;
+  try{
+    var c=window.claude;
+    if(c&&c.use){
+      var to=new Promise(function(r){timer=setTimeout(function(){r(null)},10000)});
+      db=await Promise.race([c.use('db'),to]);
+      if(db)user=await Promise.race([c.use('user'),to]);
+      clearTimeout(timer);
+    }
+  }catch(e){}
+  if(!db||!user){useLocal('Données enregistrées dans ce navigateur seulement.');return}
+  try{
+    var id=await user.id();
+    tcol=db.collection('data/users/'+id+'/lists/tiles');ecol=db.collection('data/users/'+id+'/lists/entries');
+    cloud=true;snap(tcol,tiles,true);snap(ecol,entries,false);status('Données enregistrées sur votre compte.');
+  }catch(e){useLocal('Données enregistrées dans ce navigateur seulement.')}
+})();
+render();
+})();
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
