@@ -289,18 +289,19 @@ function snap(col,target,isTiles){
   try{
     var c=window.claude;
     if(c&&c.use){
+var LIEU=(navigator.userAgent.indexOf('Electron')>-1)?'Données enregistrées sur cet appareil.':'Données enregistrées dans ce navigateur seulement.';
       var to=new Promise(function(r){timer=setTimeout(function(){r(null)},10000)});
       db=await Promise.race([c.use('db'),to]);
       if(db)user=await Promise.race([c.use('user'),to]);
       clearTimeout(timer);
     }
   }catch(e){}
-  if(!db||!user){useLocal('Données enregistrées dans ce navigateur seulement.');return}
+  if(!db||!user){useLocal(LIEU);return}
   try{
     var id=await user.id();
     tcol=db.collection('data/users/'+id+'/lists/tiles');ecol=db.collection('data/users/'+id+'/lists/entries');
     cloud=true;snap(tcol,tiles,true);snap(ecol,entries,false);status('Données enregistrées sur votre compte.');
-  }catch(e){useLocal('Données enregistrées dans ce navigateur seulement.')}
+  }catch(e){useLocal(LIEU)}
 })();
 render();
 })();

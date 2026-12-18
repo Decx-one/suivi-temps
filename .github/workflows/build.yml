@@ -1,6 +1,8 @@
 name: Compiler les apps PC
 on:
   push:
+    branches: [main]
+    paths: ['index.html', 'desktop/**', '.github/workflows/build.yml']
     tags: ['v*']
   workflow_dispatch:
 permissions:
