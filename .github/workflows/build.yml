@@ -4,7 +4,13 @@ on:
     branches: [main]
     paths: ['index.html', 'desktop/**', '.github/workflows/build.yml']
     tags: ['v*']
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Étiquette de la release où ajouter les fichiers (ex. V1.0.0)'
+        required: false
 permissions:
   contents: write
 jobs:
@@ -34,9 +40,10 @@ jobs:
             desktop/dist/*.exe
             desktop/dist/*.AppImage
       - name: Ajouter à la release
-        if: startsWith(github.ref, 'refs/tags/')
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'release' || inputs.tag != ''
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ github.event.release.tag_name || inputs.tag || github.ref_name }}
           files: |
             desktop/dist/*.exe
             desktop/dist/*.AppImage
