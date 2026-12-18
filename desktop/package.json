@@ -1,0 +1,19 @@
+{
+  "name": "suivi-temps",
+  "version": "1.0.0",
+  "description": "Suivi du temps par tuiles",
+  "main": "main.js",
+  "author": "Decx-one",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "one.decx.suivitemps",
+    "productName": "Suivi du temps",
+    "files": ["main.js", "icon.png", "app/**"],
+    "win": { "target": "portable", "icon": "icon.png", "artifactName": "SuiviTemps-portable-${version}.exe" },
+    "linux": { "target": "AppImage", "icon": "icon.png", "category": "Utility", "artifactName": "SuiviTemps-${version}.AppImage" }
+  }
+}
